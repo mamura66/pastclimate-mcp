@@ -55,6 +55,7 @@ The tool list and descriptions come from the server itself: connect a client and
 - OpenAPI description: <https://developer.pastclimate.com/api/openapi.json>. [`openapi.json`](openapi.json) in this repository is a copy of that live file, kept for tools that cannot fetch it directly; the live file is the one to trust.
 - Privacy: <https://www.pastclimate.com/privacy/#mcp>
 - Site: <https://www.pastclimate.com>
+- Listed on Glama: <https://glama.ai/mcp/connectors/com.pastclimate/historical-weather>
 - Registry listing: `com.pastclimate/historical-weather` in the [official MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=com.pastclimate)
 
 Questions: hello@pastclimate.com
