@@ -1,0 +1,2634 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PastClimate API",
+    "version": "1.0.0",
+    "summary": "Historical weather: daily, hourly, monthly and yearly values, climate normals and records.",
+    "description": "Every data call needs an API key (a free account is enough to start). Send it as Authorization: Bearer YOUR_API_KEY or as X-API-Key.\n\nEvery success response is { location, data, meta }. meta always carries credits, credits_remaining and methodology_version.\n\nA location-month of daily data costs 2 credits, and so does a day of hourly data. Each operation states its cost. Location lookups and the coverage and me calls are free, but every call counts toward your requests per minute and per day. A failed request (any non-2xx response) is refunded. Credits are charged even when an answer comes from a cache.\n\nErrors are { error: { code, message, docs_url } }.\n\nValues are metric by default; units=imperial converts them. The data is the same for every account.\n\nAdditive changes (new fields, new endpoints) can happen inside /v1 without notice. Do not fail on fields you do not know.",
+    "termsOfService": "https://developer.pastclimate.com/api/terms/",
+    "contact": {
+      "name": "PastClimate",
+      "email": "hello@pastclimate.com",
+      "url": "https://www.pastclimate.com"
+    },
+    "license": {
+      "name": "PastClimate API terms (proprietary, no open licence)",
+      "url": "https://developer.pastclimate.com/api/terms/"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.pastclimate.com",
+      "description": "Production"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "apiKeyHeader": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Locations",
+      "description": "Find places and check ids."
+    },
+    {
+      "name": "Weather",
+      "description": "Daily, hourly, monthly and yearly values."
+    },
+    {
+      "name": "Climate",
+      "description": "Normals and records."
+    },
+    {
+      "name": "Account",
+      "description": "Your plan, balance and the coverage of the archive."
+    }
+  ],
+  "paths": {
+    "/v1/locations/search": {
+      "get": {
+        "tags": [
+          "Locations"
+        ],
+        "operationId": "searchLocations",
+        "summary": "Search places by name",
+        "description": "Credit cost: 0. Prefix search over place names: q must match the START of a name or of its slug (so \"lon\" finds London, \"york\" does not find New York). At least 3 characters. Results are ranked by population, at most 10. There is no digit or postal-code search, and US places are not included. A place that cannot be served is listed with weather_available false and no coordinates. The call is free, but it counts toward the per-minute burst limit and the daily request limit.",
+        "x-credit-cost": "0",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "The start of a place name, 3 to 64 characters.",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 64
+            },
+            "example": "lon"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "description": "Limit results to one country (two-letter code).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "example": "gb"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "type": "null",
+                      "description": "Always null: this call is not about one location."
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LocationSearchResult"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "query": {
+                              "type": "string",
+                              "description": "The search text."
+                            },
+                            "country": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The country filter, or null."
+                            },
+                            "count": {
+                              "type": "integer",
+                              "description": "Results returned."
+                            }
+                          },
+                          "required": [
+                            "query",
+                            "country",
+                            "count"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/locations/nearest": {
+      "get": {
+        "tags": [
+          "Locations"
+        ],
+        "operationId": "nearestLocation",
+        "summary": "Nearest place to a point",
+        "description": "Credit cost: 0. The place whose grid cell is nearest a point, inside one country. country is required. The point must be within 100 km of a place, otherwise 404 location_not_found. The call is free, but it counts toward the per-minute burst limit and the daily request limit.",
+        "x-credit-cost": "0",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "description": "Latitude, -90 to 90.",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "example": 51.5
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "description": "Longitude, -180 to 180.",
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "example": -0.12
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": true,
+            "description": "Two-letter country code.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "example": "gb"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/NearestLocation"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/locations/{country}/{slug}": {
+      "get": {
+        "tags": [
+          "Locations"
+        ],
+        "operationId": "getLocation",
+        "summary": "One location",
+        "description": "Credit cost: 0. A location by id: name, grid cell centre, timezone, population and the span of published data for its country. The call is free, but it counts toward the per-minute burst limit and the daily request limit.",
+        "x-credit-cost": "0",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "path",
+            "required": true,
+            "description": "Two-letter country code.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "example": "gb"
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Place slug.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "london"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LocationDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/daily": {
+      "get": {
+        "tags": [
+          "Weather"
+        ],
+        "operationId": "getDaily",
+        "summary": "Daily weather for a date range",
+        "description": "Credit cost: 2 per calendar month touched. Daily values for each day from start to end inclusive. The range may touch up to 120 calendar months; a longer range is 400 range_too_large. A range not wholly inside published coverage is 404 not_published (see /v1/coverage). Days are local calendar days in the location’s timezone. format=csv is available.",
+        "x-credit-cost": "2 per calendar month touched",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "description": "First day, YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2024-01-01"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "description": "Last day, YYYY-MM-DD, not before start.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2024-01-31"
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          },
+          {
+            "$ref": "#/components/parameters/Format"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DailyRow"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            },
+                            "start": {
+                              "type": "string",
+                              "description": "First day.",
+                              "format": "date"
+                            },
+                            "end": {
+                              "type": "string",
+                              "description": "Last day.",
+                              "format": "date"
+                            },
+                            "days": {
+                              "type": "integer",
+                              "description": "Rows returned."
+                            }
+                          },
+                          "required": [
+                            "units",
+                            "start",
+                            "end",
+                            "days"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "See the field names of the JSON response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/hourly": {
+      "get": {
+        "tags": [
+          "Weather"
+        ],
+        "operationId": "getHourly",
+        "summary": "Hourly weather for one or more days",
+        "description": "Credit cost: 2 per day. Hourly values for days consecutive local calendar days starting at date (24 rows per day, each hour stamped in UTC). Free plan: 1 day per call and only the most recent 12 months (403 plan_required otherwise). Developer and Business: up to 7 days per call, full history. More than 7 days is 400 range_too_large. Dates outside coverage are 404 not_published. On the one or two days a year when clocks change, the 24 hours run from local midnight, so the last hour can belong to the next local day. format=csv is available.",
+        "x-credit-cost": "2 per day",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "description": "First local day, YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2024-01-15"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "Number of consecutive days, 1 to 7 (Free: 1). Default 1. More than 7 is 400 range_too_large; more than your plan allows is 403 plan_required.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7,
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          },
+          {
+            "$ref": "#/components/parameters/Format"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HourlyRow"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            },
+                            "date": {
+                              "type": "string",
+                              "description": "First day.",
+                              "format": "date"
+                            },
+                            "days": {
+                              "type": "integer",
+                              "description": "Days returned."
+                            },
+                            "timezone": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Timezone of the local days."
+                            }
+                          },
+                          "required": [
+                            "units",
+                            "date",
+                            "days",
+                            "timezone"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "See the field names of the JSON response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/monthly": {
+      "get": {
+        "tags": [
+          "Weather"
+        ],
+        "operationId": "getMonthly",
+        "summary": "Every month on file",
+        "description": "Credit cost: 4. One row per calendar month (UTC) for the location’s grid cell, oldest first, for the whole archive. Months are UTC calendar months, so for places far from UTC the day counts (rainy_days and the other *_days fields) can differ by one day at the edge of a month.",
+        "x-credit-cost": "4",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MonthlyRow"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            },
+                            "rows": {
+                              "type": "integer",
+                              "description": "Rows returned."
+                            }
+                          },
+                          "required": [
+                            "units",
+                            "rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/yearly": {
+      "get": {
+        "tags": [
+          "Weather"
+        ],
+        "operationId": "getYearly",
+        "summary": "Every year on file",
+        "description": "Credit cost: 4. One row per calendar year (UTC) for the location’s grid cell, oldest first, for the whole archive. A year is built from UTC calendar months, so for places far from UTC the day counts can differ by one day per month edge.",
+        "x-credit-cost": "4",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/YearlyRow"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            },
+                            "rows": {
+                              "type": "integer",
+                              "description": "Rows returned."
+                            }
+                          },
+                          "required": [
+                            "units",
+                            "rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/normals": {
+      "get": {
+        "tags": [
+          "Climate"
+        ],
+        "operationId": "getNormals",
+        "summary": "Climate normals",
+        "description": "Credit cost: 2. The 12 monthly normals and 366 day-of-year normals for the location’s grid cell, averaged over the years on file. month (1 to 12) narrows both to that month.",
+        "x-credit-cost": "2",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "description": "Only this month, 1 to 12.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "example": 7
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/NormalsData"
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            },
+                            "month": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "description": "The month filter, or null."
+                            }
+                          },
+                          "required": [
+                            "units",
+                            "month"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/records": {
+      "get": {
+        "tags": [
+          "Climate"
+        ],
+        "operationId": "getRecords",
+        "summary": "Records",
+        "description": "Credit cost: 2. The hottest, coldest, wettest and windiest day on file for the location’s grid cell, with the value and the date.",
+        "x-credit-cost": "2",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Location"
+          },
+          {
+            "$ref": "#/components/parameters/CountryForPoint"
+          },
+          {
+            "$ref": "#/components/parameters/Units"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RecordItem"
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "units": {
+                              "$ref": "#/components/schemas/Units"
+                            }
+                          },
+                          "required": [
+                            "units"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/coverage": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "getCoverage",
+        "summary": "Published coverage",
+        "x-credit-cost": "0",
+        "description": "Credit cost: 0. The countries the archive serves and the first year and last day of published data for each. US places are not available in version 1. The call is free, but it counts toward the per-minute burst limit and the daily request limit.",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "description": "Only this country (two-letter code).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "example": "gb"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "type": "null",
+                      "description": "Always null: this call is not about one location."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CoverageData"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "getMe",
+        "summary": "Your plan and credit balance",
+        "x-credit-cost": "0",
+        "description": "Credit cost: 0. The plan, credit balance and limits of the account the key belongs to. The call is free, but it counts toward the per-minute burst limit and the daily request limit.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "X-Credits-Used": {
+                "$ref": "#/components/headers/X-Credits-Used"
+              },
+              "X-Credits-Remaining": {
+                "$ref": "#/components/headers/X-Credits-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "location",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "location": {
+                      "type": "null",
+                      "description": "Always null: this call is not about one location."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MeData"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Send your API key as Authorization: Bearer YOUR_API_KEY."
+      },
+      "apiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Or send your API key in the X-API-Key header. A key in the URL is refused with 400 key_in_query."
+      }
+    },
+    "headers": {
+      "RateLimit-Limit": {
+        "description": "Requests allowed per minute on your plan.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Remaining": {
+        "description": "Requests left in the current minute.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Reset": {
+        "description": "Seconds until the oldest request leaves the minute window.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "X-Credits-Used": {
+        "description": "Credits this call used. 0 on an error.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "X-Credits-Remaining": {
+        "description": "Credits the next call can spend: the plan's remaining allowance plus bought credits.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Retry-After": {
+        "description": "Seconds to wait before retrying.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "X-Upgrade-URL": {
+        "description": "Where to upgrade your plan.",
+        "schema": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "WWW-Authenticate": {
+        "description": "The authentication challenge.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "parameters": {
+      "Location": {
+        "name": "location",
+        "in": "query",
+        "required": true,
+        "description": "The place: a location id (country code, slash, place slug, for example gb/london), or lat,lon together with the country parameter. A lat,lon point is snapped to the nearest place in that country within 100 km; the snapped point is echoed in location.requested.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "gb/london"
+      },
+      "CountryForPoint": {
+        "name": "country",
+        "in": "query",
+        "required": false,
+        "description": "Two-letter country code. Required when location is lat,lon. When location is an id it must match the id’s country.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2}$"
+        },
+        "example": "gb"
+      },
+      "Units": {
+        "name": "units",
+        "in": "query",
+        "required": false,
+        "description": "metric (default): deg C, mm, m/s, hPa. imperial: deg F, inches, mph, inHg. Field names are the same in both systems; the unit of each value is given in meta.units.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "metric",
+            "imperial"
+          ],
+          "default": "metric"
+        }
+      },
+      "Format": {
+        "name": "format",
+        "in": "query",
+        "required": false,
+        "description": "json (default) or csv. CSV has one header row of the JSON field names and one line per row.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "json",
+            "csv"
+          ],
+          "default": "json"
+        }
+      }
+    },
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code.",
+                "enum": [
+                  "missing_key",
+                  "invalid_key",
+                  "key_revoked",
+                  "email_not_verified",
+                  "account_suspended",
+                  "plan_required",
+                  "location_not_found",
+                  "not_published",
+                  "not_found",
+                  "method_not_allowed",
+                  "cors_not_supported",
+                  "invalid_request",
+                  "range_too_large",
+                  "key_in_query",
+                  "location_blocked",
+                  "quota_exceeded",
+                  "daily_request_cap_reached",
+                  "rate_limited",
+                  "internal_error",
+                  "api_disabled",
+                  "metering_unavailable"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation. Safe to show to users."
+              },
+              "docs_url": {
+                "type": "string",
+                "description": "Link to the error reference for this code.",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "docs_url"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Units": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "description": "The unit system used for the values in this response.",
+            "enum": [
+              "metric",
+              "imperial"
+            ]
+          },
+          "temperature": {
+            "type": "string",
+            "description": "Temperature unit.",
+            "enum": [
+              "C",
+              "F"
+            ]
+          },
+          "precipitation": {
+            "type": "string",
+            "description": "Precipitation unit.",
+            "enum": [
+              "mm",
+              "in"
+            ]
+          },
+          "wind_speed": {
+            "type": "string",
+            "description": "Wind speed unit.",
+            "enum": [
+              "m/s",
+              "mph"
+            ]
+          },
+          "pressure": {
+            "type": "string",
+            "description": "Pressure unit.",
+            "enum": [
+              "hPa",
+              "inHg"
+            ]
+          }
+        },
+        "required": [
+          "system",
+          "temperature",
+          "precipitation",
+          "wind_speed",
+          "pressure"
+        ]
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "credits": {
+            "type": "integer",
+            "description": "Credits this call used. 0 on an error."
+          },
+          "credits_remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Credits the next call can spend: the plan's remaining allowance plus bought credits."
+          },
+          "methodology_version": {
+            "type": "string",
+            "description": "Version of the data-processing methodology. Changes only when published numbers can shift."
+          }
+        },
+        "required": [
+          "credits",
+          "credits_remaining",
+          "methodology_version"
+        ],
+        "additionalProperties": true
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Location id: country code, a slash, then the place slug. Use it as the location parameter.",
+            "examples": [
+              "gb/london"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "country": {
+            "type": "string",
+            "description": "Lower-case two-letter country code."
+          },
+          "lat": {
+            "type": "number",
+            "description": "Latitude of the centre of the grid cell that supplies the data (a grid of roughly 25-30 km), not of the town centre."
+          },
+          "lon": {
+            "type": "number",
+            "description": "Longitude of the centre of the grid cell that supplies the data."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA timezone. Daily and hourly days are local calendar days in this timezone."
+          },
+          "requested": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number",
+                "description": "Latitude you asked for."
+              },
+              "lon": {
+                "type": "number",
+                "description": "Longitude you asked for."
+              },
+              "distance_km": {
+                "type": "number",
+                "description": "Great-circle distance from the requested point to the snapped grid cell, in km."
+              }
+            },
+            "required": [
+              "lat",
+              "lon",
+              "distance_km"
+            ],
+            "description": "Present only when the location was given as lat,lon (or by /v1/locations/nearest): the point that was snapped."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "lat",
+          "lon",
+          "timezone"
+        ]
+      },
+      "LocationSearchResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Location id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "country": {
+            "type": "string",
+            "description": "Lower-case two-letter country code."
+          },
+          "population": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Population, used to rank results."
+          },
+          "lat": {
+            "type": "number",
+            "description": "Grid cell centre latitude. Absent when weather_available is false."
+          },
+          "lon": {
+            "type": "number",
+            "description": "Grid cell centre longitude. Absent when weather_available is false."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA timezone. Absent when weather_available is false."
+          },
+          "weather_available": {
+            "type": "boolean",
+            "description": "false when this place cannot be served. Asking for its data returns 422 location_blocked."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "population",
+          "weather_available"
+        ]
+      },
+      "LocationDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Location id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "country": {
+            "type": "string",
+            "description": "Lower-case two-letter country code."
+          },
+          "lat": {
+            "type": "number",
+            "description": "Grid cell centre latitude."
+          },
+          "lon": {
+            "type": "number",
+            "description": "Grid cell centre longitude."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA timezone."
+          },
+          "population": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Population."
+          },
+          "coverage": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "first_year": {
+                "type": "integer",
+                "description": "First year with published data for the country."
+              },
+              "last_date": {
+                "type": "string",
+                "description": "Last day with published data for the country.",
+                "format": "date"
+              }
+            },
+            "required": [
+              "first_year",
+              "last_date"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "lat",
+          "lon",
+          "timezone",
+          "population",
+          "coverage"
+        ]
+      },
+      "NearestLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Location id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "country": {
+            "type": "string",
+            "description": "Lower-case two-letter country code."
+          },
+          "lat": {
+            "type": "number",
+            "description": "Grid cell centre latitude."
+          },
+          "lon": {
+            "type": "number",
+            "description": "Grid cell centre longitude."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA timezone."
+          },
+          "requested": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number",
+                "description": "Latitude you asked for."
+              },
+              "lon": {
+                "type": "number",
+                "description": "Longitude you asked for."
+              },
+              "distance_km": {
+                "type": "number",
+                "description": "Great-circle distance from the requested point to the snapped grid cell, in km."
+              }
+            },
+            "required": [
+              "lat",
+              "lon",
+              "distance_km"
+            ],
+            "description": "Present only when the location was given as lat,lon (or by /v1/locations/nearest): the point that was snapped."
+          },
+          "population": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Population."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "lat",
+          "lon",
+          "timezone",
+          "requested",
+          "population"
+        ]
+      },
+      "DailyRow": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The local calendar day, in the location's timezone.",
+            "format": "date"
+          },
+          "daily_avg_temp": {
+            "type": "number",
+            "description": "Mean temperature of the day, deg C. With units=imperial: deg F."
+          },
+          "daily_min_temp": {
+            "type": "number",
+            "description": "Lowest temperature of the day, deg C. With units=imperial: deg F."
+          },
+          "daily_max_temp": {
+            "type": "number",
+            "description": "Highest temperature of the day, deg C. With units=imperial: deg F."
+          },
+          "daily_total_rain": {
+            "type": "number",
+            "description": "Total precipitation of the day, mm. With units=imperial: inches."
+          },
+          "daily_avg_wind": {
+            "type": "number",
+            "description": "Mean wind speed of the day, m/s. With units=imperial: mph."
+          },
+          "daily_avg_cloud_percent": {
+            "type": "integer",
+            "description": "Mean cloud cover of the day, 0 to 100."
+          },
+          "rain_flag": {
+            "type": "boolean",
+            "description": "true when total precipitation was at least 1 mm."
+          }
+        },
+        "required": [
+          "date",
+          "daily_avg_temp",
+          "daily_min_temp",
+          "daily_max_temp",
+          "daily_total_rain",
+          "daily_avg_wind",
+          "daily_avg_cloud_percent",
+          "rain_flag"
+        ]
+      },
+      "HourlyRow": {
+        "type": "object",
+        "properties": {
+          "timestamp_utc": {
+            "type": "string",
+            "description": "Start of the hour, UTC.",
+            "format": "date-time"
+          },
+          "temperature": {
+            "type": "number",
+            "description": "Air temperature at 2 m, deg C. With units=imperial: deg F."
+          },
+          "feels_like_temperature": {
+            "type": "number",
+            "description": "Apparent temperature (Steadman), deg C. With units=imperial: deg F."
+          },
+          "dewpoint": {
+            "type": "number",
+            "description": "Dewpoint, deg C. With units=imperial: deg F."
+          },
+          "precipitation": {
+            "type": "number",
+            "description": "Precipitation in the hour, mm. With units=imperial: inches."
+          },
+          "wind_speed": {
+            "type": "number",
+            "description": "Wind speed, m/s. With units=imperial: mph."
+          },
+          "wind_direction_deg": {
+            "type": "number",
+            "description": "Wind direction, degrees, 0 to 360."
+          },
+          "relative_humidity_percent": {
+            "type": "number",
+            "description": "Relative humidity, 0 to 100, derived from temperature and dewpoint."
+          },
+          "pressure": {
+            "type": "number",
+            "description": "Surface pressure, hPa. With units=imperial: inHg."
+          },
+          "cloud_cover_percent": {
+            "type": "integer",
+            "description": "Total cloud cover, 0 to 100."
+          },
+          "solar_radiation_kwh_m2": {
+            "type": "number",
+            "description": "Solar radiation received in the hour, kWh per square metre. Not changed by units."
+          }
+        },
+        "required": [
+          "timestamp_utc",
+          "temperature",
+          "feels_like_temperature",
+          "dewpoint",
+          "precipitation",
+          "wind_speed",
+          "wind_direction_deg",
+          "relative_humidity_percent",
+          "pressure",
+          "cloud_cover_percent",
+          "solar_radiation_kwh_m2"
+        ]
+      },
+      "MonthlyRow": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "description": "Calendar year (UTC)."
+          },
+          "month": {
+            "type": "integer",
+            "description": "Month, 1 to 12 (UTC)."
+          },
+          "monthly_avg_temp": {
+            "type": "number",
+            "description": "Mean hourly temperature, deg C. With units=imperial: deg F."
+          },
+          "monthly_min_temp": {
+            "type": "number",
+            "description": "Lowest hourly temperature in the month, deg C. With units=imperial: deg F."
+          },
+          "monthly_max_temp": {
+            "type": "number",
+            "description": "Highest hourly temperature in the month, deg C. With units=imperial: deg F."
+          },
+          "monthly_total_rain": {
+            "type": "number",
+            "description": "Total precipitation, mm. With units=imperial: inches."
+          },
+          "monthly_avg_wind": {
+            "type": "number",
+            "description": "Mean wind speed, m/s. With units=imperial: mph."
+          },
+          "monthly_avg_pressure": {
+            "type": "number",
+            "description": "Mean surface pressure, hPa. With units=imperial: inHg."
+          },
+          "monthly_avg_cloud_percent": {
+            "type": "number",
+            "description": "Mean cloud cover, 0 to 100."
+          },
+          "monthly_total_solar_j_m2": {
+            "type": "number",
+            "description": "Total solar radiation, joules per square metre. Not changed by units."
+          },
+          "rainy_days": {
+            "type": "integer",
+            "description": "Days with at least 1 mm of precipitation."
+          },
+          "heavy_rain_days": {
+            "type": "integer",
+            "description": "Days with at least 20 mm of precipitation."
+          },
+          "extreme_heat_days": {
+            "type": "integer",
+            "description": "Days with a maximum of at least 40 deg C. A count, not changed by units."
+          },
+          "extreme_cold_days": {
+            "type": "integer",
+            "description": "Days with a minimum of at most 0 deg C. A count, not changed by units."
+          },
+          "hours": {
+            "type": "integer",
+            "description": "Hourly values that went into the month."
+          },
+          "days": {
+            "type": "integer",
+            "description": "Days that went into the day counts."
+          }
+        },
+        "required": [
+          "year",
+          "month",
+          "monthly_avg_temp",
+          "monthly_min_temp",
+          "monthly_max_temp",
+          "monthly_total_rain",
+          "monthly_avg_wind",
+          "monthly_avg_pressure",
+          "monthly_avg_cloud_percent",
+          "monthly_total_solar_j_m2",
+          "rainy_days",
+          "heavy_rain_days",
+          "extreme_heat_days",
+          "extreme_cold_days",
+          "hours",
+          "days"
+        ]
+      },
+      "YearlyRow": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "description": "Calendar year (UTC)."
+          },
+          "yearly_avg_temp": {
+            "type": "number",
+            "description": "Mean hourly temperature, deg C. With units=imperial: deg F."
+          },
+          "yearly_min_temp": {
+            "type": "number",
+            "description": "Lowest hourly temperature in the year, deg C. With units=imperial: deg F."
+          },
+          "yearly_max_temp": {
+            "type": "number",
+            "description": "Highest hourly temperature in the year, deg C. With units=imperial: deg F."
+          },
+          "yearly_total_rain": {
+            "type": "number",
+            "description": "Total precipitation, mm. With units=imperial: inches."
+          },
+          "yearly_avg_wind": {
+            "type": "number",
+            "description": "Mean wind speed, m/s. With units=imperial: mph."
+          },
+          "yearly_avg_pressure": {
+            "type": "number",
+            "description": "Mean surface pressure, hPa. With units=imperial: inHg."
+          },
+          "yearly_avg_cloud_percent": {
+            "type": "number",
+            "description": "Mean cloud cover, 0 to 100."
+          },
+          "yearly_total_solar_j_m2": {
+            "type": "number",
+            "description": "Total solar radiation, joules per square metre. Not changed by units."
+          },
+          "rainy_days": {
+            "type": "integer",
+            "description": "Days with at least 1 mm of precipitation."
+          },
+          "heavy_rain_days": {
+            "type": "integer",
+            "description": "Days with at least 20 mm of precipitation."
+          },
+          "extreme_heat_days": {
+            "type": "integer",
+            "description": "Days with a maximum of at least 40 deg C."
+          },
+          "extreme_cold_days": {
+            "type": "integer",
+            "description": "Days with a minimum of at most 0 deg C."
+          },
+          "hours": {
+            "type": "integer",
+            "description": "Hourly values that went into the year."
+          },
+          "days": {
+            "type": "integer",
+            "description": "Days that went into the day counts."
+          },
+          "months": {
+            "type": "integer",
+            "description": "Months that went into the year (12 for a complete year)."
+          }
+        },
+        "required": [
+          "year",
+          "yearly_avg_temp",
+          "yearly_min_temp",
+          "yearly_max_temp",
+          "yearly_total_rain",
+          "yearly_avg_wind",
+          "yearly_avg_pressure",
+          "yearly_avg_cloud_percent",
+          "yearly_total_solar_j_m2",
+          "rainy_days",
+          "heavy_rain_days",
+          "extreme_heat_days",
+          "extreme_cold_days",
+          "hours",
+          "days",
+          "months"
+        ]
+      },
+      "NormalsMonthlyRow": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "integer",
+            "description": "Month, 1 to 12."
+          },
+          "avg_temp": {
+            "type": "number",
+            "description": "Mean daily mean temperature, deg C. With units=imperial: deg F."
+          },
+          "min_temp": {
+            "type": "number",
+            "description": "Mean daily minimum temperature, deg C. With units=imperial: deg F."
+          },
+          "max_temp": {
+            "type": "number",
+            "description": "Mean daily maximum temperature, deg C. With units=imperial: deg F."
+          },
+          "total_rain": {
+            "type": "number",
+            "description": "Mean monthly precipitation total, mm. With units=imperial: inches."
+          },
+          "rainy_days": {
+            "type": "number",
+            "description": "Mean number of days with at least 1 mm of precipitation."
+          },
+          "avg_wind": {
+            "type": "number",
+            "description": "Mean wind speed, m/s. With units=imperial: mph."
+          },
+          "avg_cloud_pct": {
+            "type": "number",
+            "description": "Mean cloud cover, 0 to 100."
+          },
+          "avg_solar_kwh_m2": {
+            "type": "number",
+            "description": "Mean daily solar radiation, kWh per square metre. Not changed by units."
+          },
+          "years_covered": {
+            "type": "integer",
+            "description": "Years of data the normal is averaged over."
+          },
+          "avg_humidity_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Mean relative humidity, 0 to 100."
+          }
+        },
+        "required": [
+          "month",
+          "avg_temp",
+          "min_temp",
+          "max_temp",
+          "total_rain",
+          "rainy_days",
+          "avg_wind",
+          "avg_cloud_pct",
+          "avg_solar_kwh_m2",
+          "years_covered"
+        ]
+      },
+      "NormalsDayRow": {
+        "type": "object",
+        "properties": {
+          "md": {
+            "type": "string",
+            "description": "Calendar day as MM-DD. 02-29 is included.",
+            "examples": [
+              "07-15"
+            ]
+          },
+          "avg_temp": {
+            "type": "number",
+            "description": "Mean daily mean temperature on this calendar day, deg C. With units=imperial: deg F."
+          },
+          "min_temp": {
+            "type": "number",
+            "description": "Mean daily minimum, deg C. With units=imperial: deg F."
+          },
+          "max_temp": {
+            "type": "number",
+            "description": "Mean daily maximum, deg C. With units=imperial: deg F."
+          },
+          "rain_prob": {
+            "type": "number",
+            "description": "Share of years, 0 to 1, with at least 1 mm of precipitation on this calendar day."
+          }
+        },
+        "required": [
+          "md",
+          "avg_temp",
+          "min_temp",
+          "max_temp",
+          "rain_prob"
+        ]
+      },
+      "NormalsData": {
+        "type": "object",
+        "properties": {
+          "monthly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalsMonthlyRow"
+            },
+            "description": "12 rows, or 1 when month is given."
+          },
+          "day_of_year": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NormalsDayRow"
+            },
+            "description": "366 rows, or the days of that month when month is given."
+          }
+        },
+        "required": [
+          "monthly",
+          "day_of_year"
+        ]
+      },
+      "RecordItem": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "description": "Which extreme.",
+            "enum": [
+              "hottest_day",
+              "coldest_day",
+              "wettest_day",
+              "windiest_day"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "description": "The extreme value, in the unit given by unit."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of value.",
+            "enum": [
+              "C",
+              "F",
+              "mm",
+              "in",
+              "m/s",
+              "mph"
+            ]
+          },
+          "occurred_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day the extreme occurred.",
+            "format": "date"
+          }
+        },
+        "required": [
+          "metric",
+          "value",
+          "unit",
+          "occurred_on"
+        ]
+      },
+      "MeData": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Plan id.",
+                "enum": [
+                  "free",
+                  "developer",
+                  "business"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Plan name."
+              },
+              "commercial_use": {
+                "type": "boolean",
+                "description": "Whether commercial use is allowed."
+              },
+              "attribution_link_required": {
+                "type": "boolean",
+                "description": "Whether a visible link back is required."
+              },
+              "hourly_max_days_per_call": {
+                "type": "integer",
+                "description": "Most days one /v1/hourly call may ask for."
+              },
+              "hourly_max_age_months": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "How far back hourly data goes, in months. null for full history."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "commercial_use",
+              "attribution_link_required",
+              "hourly_max_days_per_call",
+              "hourly_max_age_months"
+            ]
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "spend_order": {
+                "type": "string",
+                "enum": [
+                  "plan_first",
+                  "topup_first"
+                ],
+                "description": "Which credits this key spends first. plan_first (the default): your plan's credits (monthly credits on paid plans, the one-time credits on Free), then bought credits. topup_first: bought credits first, then your plan's credits. One call can draw from both when the first runs out. Set per key on your account page; a change takes effect within about a minute."
+              }
+            },
+            "required": [
+              "spend_order"
+            ]
+          },
+          "credits": {
+            "type": "object",
+            "properties": {
+              "one_time_limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Free plan: one-time credits for the life of the account. They never refill. null on paid plans."
+              },
+              "one_time_remaining": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Free plan: one-time credits left. null on paid plans."
+              },
+              "used_all_time": {
+                "type": "integer",
+                "description": "Credits used since the account was created, on any plan."
+              },
+              "monthly_limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Credits in your plan each billing period. 500 while a free trial runs, then the plan's full allowance from the first payment. null on the Free plan, whose credits are one-time."
+              },
+              "used_this_month": {
+                "type": "integer",
+                "description": "Credits used this billing period (trial usage does not carry into the first paid period)."
+              },
+              "remaining_this_month": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Credits left this billing period. null on the Free plan."
+              },
+              "month_resets_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the monthly allowance next renews (UTC). Paid plans renew on the subscription's billing day each month, also on yearly plans; if that day is missing in a month (29 to 31), on the month's last day. During a free trial, this is when the trial ends. Null on Free.",
+                "format": "date-time"
+              },
+              "daily_cap": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Deprecated: always null, because no plan has a daily credit cap. Kept for compatibility; do not rely on it.",
+                "deprecated": true
+              },
+              "used_today": {
+                "type": "integer",
+                "description": "Credits used today (UTC)."
+              },
+              "remaining_today": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Deprecated: always null, because no plan has a daily credit cap. Kept for compatibility; do not rely on it.",
+                "deprecated": true
+              },
+              "day_resets_at": {
+                "type": "string",
+                "description": "When the daily count resets.",
+                "format": "date-time"
+              },
+              "topup_balance": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bought credits left. They never expire and never reset. By default calls spend the plan's credits first (Free: the 50 one-time credits; paid: this month's allowance), then these; a key with key.spend_order topup_first spends these first."
+              },
+              "topup_used": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bought credits spent so far."
+              }
+            },
+            "required": [
+              "one_time_limit",
+              "one_time_remaining",
+              "used_all_time",
+              "monthly_limit",
+              "used_this_month",
+              "remaining_this_month",
+              "month_resets_at",
+              "daily_cap",
+              "used_today",
+              "remaining_today",
+              "day_resets_at",
+              "topup_balance",
+              "topup_used"
+            ]
+          },
+          "rate_limit": {
+            "type": "object",
+            "properties": {
+              "per_minute": {
+                "type": "integer",
+                "description": "Requests allowed per minute."
+              },
+              "remaining": {
+                "type": "integer",
+                "description": "Requests left in the current minute."
+              }
+            },
+            "required": [
+              "per_minute",
+              "remaining"
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "key",
+          "credits",
+          "rate_limit"
+        ]
+      },
+      "CoverageData": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "country": {
+                  "type": "string",
+                  "description": "Lower-case two-letter country code."
+                },
+                "first_year": {
+                  "type": "integer",
+                  "description": "First year with published data."
+                },
+                "last_date": {
+                  "type": "string",
+                  "description": "Last day with published data.",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "country",
+                "first_year",
+                "last_date"
+              ]
+            }
+          }
+        },
+        "required": [
+          "countries"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is not valid. Codes: invalid_request, range_too_large, key_in_query. Not charged.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No key, a bad key, or a revoked key. Codes: missing_key, invalid_key, key_revoked.",
+        "headers": {
+          "WWW-Authenticate": {
+            "$ref": "#/components/headers/WWW-Authenticate"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Codes: email_not_verified, account_suspended, plan_required (your plan does not include this request; upgrade to use it).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Codes: location_not_found, not_published (no published data for the request). Not charged.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Code: location_blocked. This place cannot be served. Not charged.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Codes: quota_exceeded, daily_request_cap_reached, rate_limited. Not charged. On the Free plan quota_exceeded means the one-time credits are gone; it has no Retry-After, because waiting does not help.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry-After"
+          },
+          "X-Upgrade-URL": {
+            "$ref": "#/components/headers/X-Upgrade-URL"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Code: internal_error. Any credits are refunded.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Codes: api_disabled, metering_unavailable. No credits are used.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+  }
+}
