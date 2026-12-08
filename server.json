@@ -3,12 +3,26 @@
   "name": "com.pastclimate/historical-weather",
   "title": "PastClimate historical weather",
   "description": "Historical weather and climate for tens of thousands of towns: daily records, normals, degree days.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://www.pastclimate.com",
   "remotes": [
     {
       "type": "streamable-http",
       "url": "https://mcp.pastclimate.com/mcp"
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/mamura66/pastclimate-mcp",
+    "source": "github",
+    "id": "1486795803"
+  },
+  "icons": [
+    {
+      "src": "https://www.pastclimate.com/logo.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
     }
   ]
 }
